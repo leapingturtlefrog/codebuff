@@ -183,6 +183,8 @@ export async function* promptAiSdkStream(
   params: ParamsOf<PromptAiSdkStreamFn> & {
     skipClaudeOAuth?: boolean
     onClaudeOAuthStatusChange?: (isActive: boolean) => void
+    /** Route to a local OpenAI-compatible endpoint instead of the Codebuff cloud backend */
+    baseUrl?: string
   },
 ): ReturnType<PromptAiSdkStreamFn> {
   const { logger, trackEvent, userId, userInputId, model: requestedModel } = params
@@ -204,6 +206,7 @@ export async function* promptAiSdkStream(
     apiKey: params.apiKey,
     model: params.model,
     skipClaudeOAuth: params.skipClaudeOAuth,
+    baseUrl: params.baseUrl,
   }
   const { model: aiSDKModel, isClaudeOAuth } = await getModelForRequest(modelParams)
 
@@ -576,7 +579,7 @@ export async function* promptAiSdkStream(
 }
 
 export async function promptAiSdk(
-  params: ParamsOf<PromptAiSdkFn>,
+  params: ParamsOf<PromptAiSdkFn> & { baseUrl?: string },
 ): ReturnType<PromptAiSdkFn> {
   const { logger } = params
 
@@ -595,6 +598,7 @@ export async function promptAiSdk(
     apiKey: params.apiKey,
     model: params.model,
     skipClaudeOAuth: true, // Always use Codebuff backend for non-streaming
+    baseUrl: params.baseUrl,
   }
   const { model: aiSDKModel } = await getModelForRequest(modelParams)
 
@@ -634,7 +638,7 @@ export async function promptAiSdk(
 }
 
 export async function promptAiSdkStructured<T>(
-  params: PromptAiSdkStructuredInput<T>,
+  params: PromptAiSdkStructuredInput<T> & { baseUrl?: string },
 ): PromptAiSdkStructuredOutput<T> {
   const { logger } = params
 
@@ -652,6 +656,7 @@ export async function promptAiSdkStructured<T>(
     apiKey: params.apiKey,
     model: params.model,
     skipClaudeOAuth: true, // Always use Codebuff backend for non-streaming
+    baseUrl: params.baseUrl,
   }
   const { model: aiSDKModel } = await getModelForRequest(modelParams)
 

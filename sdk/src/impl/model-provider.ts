@@ -139,6 +139,12 @@ export interface ModelRequestParams {
   model: string
   /** If true, skip Claude OAuth and use Codebuff backend (for fallback after rate limit) */
   skipClaudeOAuth?: boolean
+  /**
+   * Override the base URL for the Codebuff backend.
+   * Use this to point requests at a local OpenAI-compatible proxy instead of the cloud.
+   * Example: 'http://localhost:11434' (Ollama), 'http://localhost:8080' (LM Studio)
+   */
+  baseUrl?: string
 }
 
 /**
@@ -168,7 +174,16 @@ type OpenRouterUsageAccounting = {
  * This function is async because it may need to refresh the OAuth token.
  */
 export async function getModelForRequest(params: ModelRequestParams): Promise<ModelResult> {
-  const { apiKey, model, skipClaudeOAuth } = params
+  const { apiKey, model, skipClaudeOAuth, baseUrl } = params
+
+  // When a custom baseUrl is provided, route directly to that local endpoint.
+  // Skip Claude OAuth entirely — the local server handles auth itself.
+  if (baseUrl) {
+    return {
+      model: createCodebuffBackendModel(apiKey, model, baseUrl),
+      isClaudeOAuth: false,
+    }
+  }
 
   // Check if we should use Claude OAuth direct
   // Skip if explicitly requested, if rate-limited, or if not a Claude model
@@ -293,13 +308,15 @@ function createAnthropicOAuthModel(
 }
 
 /**
- * Create a model that routes through the Codebuff backend.
- * This is the existing behavior - requests go to Codebuff backend which forwards to OpenRouter.
+ * Create a model that routes through the Codebuff backend (default) or a custom baseUrl.
+ * When baseUrl is provided, requests go to that local OpenAI-compatible server instead.
  */
 function createCodebuffBackendModel(
   apiKey: string,
   model: string,
+  baseUrl?: string,
 ): LanguageModel {
+  const effectiveBaseUrl = baseUrl ?? WEBSITE_URL
   const openrouterUsage: OpenRouterUsageAccounting = {
     cost: null,
     costDetails: {
@@ -312,7 +329,7 @@ function createCodebuffBackendModel(
   return new OpenAICompatibleChatLanguageModel(model, {
     provider: 'codebuff',
     url: ({ path: endpoint }) =>
-      new URL(path.join('/api/v1', endpoint), WEBSITE_URL).toString(),
+      new URL(path.join('/api/v1', endpoint), effectiveBaseUrl).toString(),
     headers: () => ({
       Authorization: `Bearer ${apiKey}`,
       'user-agent': `ai-sdk/openai-compatible/${VERSION}/codebuff`,

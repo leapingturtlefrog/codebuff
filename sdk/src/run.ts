@@ -77,6 +77,37 @@ export type CodebuffClientOptions = {
   maxAgentSteps?: number
   env?: Record<string, string>
 
+  /**
+   * Override the base URL for all LLM API calls.
+   *
+   * By default, requests go to the Codebuff cloud backend (`NEXT_PUBLIC_CODEBUFF_APP_URL`).
+   * Set this to route to a local OpenAI-compatible server instead, for example:
+   *   - Ollama:    'http://localhost:11434'
+   *   - LM Studio: 'http://localhost:1234'
+   *   - vLLM:      'http://localhost:8000'
+   *
+   * The SDK appends `/api/v1/chat/completions` (and other endpoints) to this URL,
+   * so your local server must expose an OpenAI-compatible API under `/api/v1/`.
+   * If your server uses `/v1/` instead, run a thin reverse-proxy (see docs).
+   */
+  baseUrl?: string
+
+  /**
+   * Default model to inherit across all agents (including sub-agents).
+   *
+   * When set, this model overrides the `model` field on every agent template,
+   * whether it is a local agent definition or a published agent fetched from the database.
+   * This lets you swap the model for an entire agent tree with one setting.
+   *
+   * Uses OpenRouter model IDs: 'anthropic/claude-sonnet-4.5', 'openai/gpt-4o', etc.
+   * Any model string accepted by your local proxy is also valid when `baseUrl` is set.
+   *
+   * Individual agents in `agentDefinitions` can still override this by having their
+   * own model set — use `applyDefaultModel` to apply the default to your local definitions
+   * before passing them in, or simply do not pass them and rely on this option.
+   */
+  defaultModel?: string
+
   handleEvent?: (event: PrintModeEvent) => void | Promise<void>
   handleStreamChunk?: (
     chunk:
@@ -184,6 +215,8 @@ async function runOnce({
   agentDefinitions,
   maxAgentSteps = MAX_AGENT_STEPS_DEFAULT,
   env,
+  baseUrl,
+  defaultModel,
 
   handleEvent,
   handleStreamChunk,
@@ -222,6 +255,16 @@ async function runOnce({
     agentId = agent.id
   } else {
     agentId = agent
+  }
+
+  // Apply defaultModel to all local agent definitions so sub-agents defined locally
+  // also inherit the model. Published agents (database-fetched) are handled by
+  // getAgentRuntimeImpl wrapping fetchAgentFromDatabase.
+  if (defaultModel && agentDefinitions) {
+    agentDefinitions = agentDefinitions.map((def) => ({
+      ...def,
+      model: defaultModel as AgentDefinition['model'],
+    }))
   }
   let sessionState: SessionState
   if (previousRun?.sessionState) {
@@ -349,6 +392,8 @@ async function runOnce({
   const agentRuntimeImpl = getAgentRuntimeImpl({
     logger,
     apiKey,
+    baseUrl,
+    defaultModel,
     handleStepsLogChunk: () => {
       // Does nothing for now
     },
